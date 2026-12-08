@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root{
+    --bg:#05080d; --panel:#0b1119; --line:#1a2736;
+    --cyan:#44d9ff; --amber:#ffb23e; --mint:#3be8a9; --violet:#a58bff; --rose:#ff5fa2;
+    --text:#d8e6f2; --dim:#6f8399;
+  }
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:var(--bg);color:var(--text);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+  canvas#graph{position:fixed;inset:0;width:100%;height:100%;cursor:grab}
+
+  .title{position:fixed;left:20px;top:16px;z-index:2}
+  .title b{font-size:17px;letter-spacing:.04em}
+  .title span{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+
+  .toolbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2;display:flex;gap:6px;
+    background:rgba(11,17,25,.85);border:1px solid var(--line);border-radius:999px;padding:5px}
+  .toolbar button{background:none;border:0;color:var(--text);font:inherit;font-size:13px;padding:6px 14px;border-radius:999px;cursor:pointer}
+  .toolbar button:hover,.toolbar button[aria-pressed=true]{background:#14202d;color:var(--cyan)}
+
+  .filter{position:fixed;right:18px;top:14px;z-index:2;width:190px;padding:12px 14px;
+    background:rgba(11,17,25,.85);border:1px solid var(--line);border-radius:10px;font-size:13px}
+  .filter h3{font-size:12px;font-weight:600;color:var(--dim);margin-bottom:8px}
+  .filter label{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer}
+  .filter i{width:9px;height:9px;border-radius:50%;flex:none}
+  .filter em{margin-left:auto;font-style:normal;color:var(--dim);font-variant-numeric:tabular-nums}
+  .filter input{display:none}
+  .filter input:not(:checked)~span,.filter input:not(:checked)~i{opacity:.3}
+
+  .inspector{position:fixed;left:18px;top:70px;z-index:2;width:270px;padding:12px 14px;
+    background:rgba(11,17,25,.85);border:1px solid var(--line);border-radius:10px;font-size:13px;line-height:1.5;color:var(--dim)}
+  .inspector h3{font-size:12px;font-weight:600;margin-bottom:6px;color:var(--dim)}
+  .inspector strong{color:var(--text);display:block;font-size:15px;overflow-wrap:anywhere}
+  .inspector code{display:block;margin-top:4px;font:12px ui-monospace,Consolas,monospace;color:var(--amber);overflow-wrap:anywhere}
+
+  .core{position:fixed;right:18px;top:50%;transform:translateY(-30%);z-index:2;width:250px;text-align:center}
+  .core canvas{width:250px;height:250px}
+  .chips{display:flex;justify-content:center;gap:8px;margin-top:6px;font-size:12px}
+  .chip{border:1px solid var(--line);background:rgba(11,17,25,.85);border-radius:999px;padding:4px 12px;color:var(--dim)}
+  .chip.on{color:var(--mint);border-color:#1f5a47}
+  .modes{display:flex;justify-content:center;gap:6px;margin-top:10px}
+  .modes button{background:none;border:1px solid var(--line);color:var(--dim);border-radius:999px;font:inherit;font-size:12px;padding:3px 12px;cursor:pointer}
+  .modes button[aria-pressed=true]{color:var(--cyan);border-color:var(--cyan)}
+  .source{margin-top:12px;font-size:12px;color:var(--dim);min-height:18px}
+  .toggles{margin-top:8px;display:grid;gap:8px}
+  .toggles button{display:flex;justify-content:space-between;background:rgba(11,17,25,.85);border:1px solid var(--line);color:var(--text);
+    border-radius:8px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer}
+  .toggles button span{color:var(--dim)}
+  .toggles button[aria-pressed=true]{border-color:var(--cyan)}
+  .toggles button[aria-pressed=true] span{color:var(--cyan)}
+
+  .dock{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2;width:min(720px,calc(100% - 640px))}
+  .bubble{background:rgba(11,17,25,.92);border:1px solid var(--line);border-radius:12px;padding:14px 18px;
+    font-size:15px;line-height:1.5;margin-bottom:10px;max-height:28vh;overflow:auto;overflow-wrap:anywhere}
+  .bubble small{display:block;margin-top:6px;color:var(--dim);font-size:12px}
+  .bar{display:flex;gap:8px}
+  .bar input{flex:1;min-width:0;background:rgba(11,17,25,.92);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:12px 18px;font:inherit;font-size:14px;outline:none}
+  .bar input:focus{border-color:var(--cyan)}
+  .bar button{width:44px;height:44px;border-radius:50%;background:rgba(11,17,25,.92);border:1px solid var(--line);color:var(--text);cursor:pointer;font-size:16px}
+  .bar button:hover{border-color:var(--cyan);color:var(--cyan)}
+  .bar button.rec,.bar button.listening{border-color:var(--rose);color:var(--rose)}
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
+  @media (max-width:1100px){
+    .dock{width:calc(100% - 24px)}
+    .filter,.inspector,.toggles{display:none}
+    .core{transform:none;top:60px;right:50%;margin-right:-125px}
+  }
+</style>
+</head>
+<body>
+<canvas id="graph"></canvas>
+
+<div class="title"><b>J.A.R.V.I.S.</b><span id="stat">Loading files …</span></div>
+
+<div class="toolbar" role="toolbar" aria-label="View">
+  <button id="fit">Fit</button>
+  <button id="rescan">Rescan</button>
+  <button id="pause" aria-pressed="false">Freeze motion</button>
+</div>
+
+<aside class="filter" id="filter"><h3>Filter</h3></aside>
+
+<aside class="inspector">
+  <h3>Inspector</h3>
+  <div id="insp">Click a node to highlight its path and contents.</div>
+</aside>
+
+<section class="core">
+  <canvas id="ring" width="500" height="500" aria-label="Status ring"></canvas>
+  <div class="chips"><span class="chip on" id="online">online</span><span class="chip" id="model">File access</span></div>
+  <div class="modes" role="group" aria-label="Display">
+    <button data-mode="ring" aria-pressed="true">Ring</button>
+    <button data-mode="cube" aria-pressed="false">Cube</button>
+    <button data-mode="wave" aria-pressed="false">Wave</button>
+  </div>
+  <div class="source" id="source"></div>
+  <div class="toggles">
+    <button id="tglSpeak" aria-pressed="true">Voice <span>on</span></button>
+  </div>
+</section>
+
+<section class="dock">
+  <div class="bubble" id="bubble" aria-live="polite">Try “Find invoice” or “Create folder Photos”.</div>
+  <form class="bar" id="form">
+    <input id="input" autocomplete="off" placeholder="Type a command, e.g. “Find resume”">
+    <button type="button" id="mic" title="Voice input" aria-label="Voice input">🎙</button>
+    <button type="submit" title="Send" aria-label="Send">➤</button>
+  </form>
+</section>
+
+<script>
+/* Wird vom Server ersetzt. Ohne Server startet die Seite im Demo-Modus. */
+const TOKEN="__TOKEN__", ROOT_NAME="__ROOT__";
+const DEMO=TOKEN.startsWith("__");
+const LANG="en-GB";
+
+/* ============ KATEGORIEN ============ */
+const CATS=[
+  {k:"Folders",c:"#ffb23e",ext:[]},
+  {k:"Documents",c:"#e8eef5",ext:"pdf doc docx txt md odt rtf xls xlsx csv ppt pptx".split(" ")},
+  {k:"Images",c:"#ff5fa2",ext:"jpg jpeg png gif svg webp bmp heic".split(" ")},
+  {k:"Code",c:"#4c8dff",ext:"py js ts html css json java c cpp cs sh bat ps1 yml yaml xml sql".split(" ")},
+  {k:"Media",c:"#a58bff",ext:"mp3 wav flac mp4 mkv mov avi m4a".split(" ")},
+  {k:"Archives",c:"#3be8a9",ext:"zip rar 7z tar gz iso".split(" ")},
+  {k:"Other",c:"#56657a",ext:[]}
+];
+const visible=Object.fromEntries(CATS.map(c=>[c.k,true]));
+function category(n){
+  if(n.dir)return CATS[0];
+  return CATS.find(c=>c.ext.includes(n.ext))||CATS[6];
+}
+
+/* ============ GRAPH ============ */
+const gc=document.getElementById("graph"),g=gc.getContext("2d");
+let nodes=[],byId=new Map(),links=[],W=0,H=0,dpr=1,paused=false,alpha=1;
+let sel=null,pathSet=new Set(),view={x:0,y:0,s:1},anim=null,pulseUntil=0;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+function resize(){dpr=devicePixelRatio||1;W=innerWidth;H=innerHeight;gc.width=W*dpr;gc.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0)}
+function centerPt(){return {x:W<1100?W/2:W*.42,y:H*.46}}
+function fit(){const c=centerPt();view={x:c.x,y:c.y,s:Math.min(W,H)/1000}}
+
+function buildGraph(data,keep){
+  const old=new Map(nodes.map(n=>[n.id,n]));
+  nodes=[];byId=new Map();links=[];
+  const all=[{id:"",name:data.root,dir:true,ext:"",parent:null,size:0},...data.nodes];
+  for(const d of all){
+    const cat=category(d),p=d.parent===null?null:byId.get(d.parent),o=keep?old.get(d.id):null;
+    const n={id:d.id,name:d.name,dir:d.dir,ext:d.ext,size:d.size,parent:d.parent,type:cat.k,color:cat.c,kids:0,
+      x:o?o.x:(p?p.x+rnd(-40,40):0),y:o?o.y:(p?p.y+rnd(-40,40):0),vx:0,vy:0,r:d.dir?5:2.5};
+    if(p){p.kids++;links.push([n,p])}
+    nodes.push(n);byId.set(n.id,n);
+  }
+  nodes.forEach(n=>{if(n.dir)n.r=4+Math.min(9,Math.sqrt(n.kids)*1.5)});
+  buildFilter();
+  document.getElementById("stat").textContent=data.root+" · "+nodes.length+" nodes"+(data.total>nodes.length?" of "+data.total:"");
+  alpha=keep?.4:1;
+  if(!keep){for(let i=0;i<220;i++)step();fit()}
+  sel&&!byId.has(sel)&&(sel=null,pathSet=new Set());
+}
+function buildFilter(){
+  const fp=document.getElementById("filter");fp.innerHTML="<h3>Filter</h3>";
+  CATS.forEach(c=>{
+    const cnt=nodes.filter(n=>n.type===c.k).length;if(!cnt)return;
+    const l=document.createElement("label");
+    l.innerHTML='<input type="checkbox"><i></i><span></span><em></em>';
+    const cb=l.querySelector("input");cb.checked=visible[c.k];
+    l.querySelector("i").style.background=c.c;l.querySelector("span").textContent=c.k;l.querySelector("em").textContent=cnt;
+    cb.addEventListener("change",()=>visible[c.k]=cb.checked);
+    fp.appendChild(l);
+  });
+}
+
+function step(){
+  if(paused||alpha<.02)return;
+  const cell=50,grid=new Map();
+  for(const n of nodes){n.k0=Math.floor(n.x/cell);n.k1=Math.floor(n.y/cell);const k=n.k0+","+n.k1;let a=grid.get(k);if(!a){a=[];grid.set(k,a)}a.push(n)}
+  for(const a of nodes){
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      const cl=grid.get((a.k0+dx)+","+(a.k1+dy));if(!cl)continue;
+      for(const b of cl){
+        if(b===a)continue;
+        const ex=a.x-b.x,ey=a.y-b.y,d2=ex*ex+ey*ey+1;
+        if(d2<2500){const f=30/d2*alpha;a.vx+=ex*f;a.vy+=ey*f}
+      }
+    }
+    a.vx-=a.x*.0004*alpha;a.vy-=a.y*.0004*alpha;
+  }
+  for(const [c,p] of links){
+    const dx=p.x-c.x,dy=p.y-c.y,d=Math.hypot(dx,dy)||1,rest=c.dir?60:34,f=(d-rest)*.02*alpha;
+    c.vx+=dx/d*f;c.vy+=dy/d*f;p.vx-=dx/d*f*.5;p.vy-=dy/d*f*.5;
+  }
+  for(const n of nodes){n.vx*=.85;n.vy*=.85;n.x+=n.vx;n.y+=n.vy}
+  alpha*=.992;
+}
+
+function drawGraph(now){
+  g.clearRect(0,0,W,H);
+  g.save();g.translate(view.x,view.y);g.scale(view.s,view.s);
+  const hasSel=sel!==null;
+  for(const [c,p] of links){
+    if(!visible[c.type]||!visible[p.type])continue;
+    const onPath=hasSel&&pathSet.has(c.id)&&pathSet.has(p.id);
+    if(onPath){g.strokeStyle="rgba(255,178,62,.95)";g.lineWidth=2/view.s}
+    else{g.strokeStyle=hasSel?"rgba(60,200,150,.05)":"rgba(60,200,150,.16)";g.lineWidth=.7/view.s}
+    g.beginPath();g.moveTo(c.x,c.y);g.lineTo(p.x,p.y);g.stroke();
+  }
+  const x0=-view.x/view.s,y0=-view.y/view.s,x1=(W-view.x)/view.s,y1=(H-view.y)/view.s;
+  g.textBaseline="middle";
+  for(const n of nodes){
+    if(!visible[n.type])continue;
+    const dim=hasSel&&!pathSet.has(n.id)&&n.parent!==sel;
+    g.globalAlpha=dim?.15:1;g.fillStyle=n.color;
+    g.beginPath();g.arc(n.x,n.y,n.r,0,6.283);g.fill();
+    const onscreen=n.x>x0&&n.x<x1&&n.y>y0&&n.y<y1;
+    const important=pathSet.has(n.id)&&hasSel;
+    if(!dim&&onscreen&&(important||(n.dir&&n.r>6&&view.s>1.1)||(n.dir&&view.s>2)||view.s>3)){
+      g.fillStyle=important?"#ffd48a":"rgba(216,230,242,.75)";
+      g.font=(important?13:11)/view.s+"px 'Segoe UI',sans-serif";
+      g.fillText(n.name,n.x+n.r+3/view.s,n.y);
+    }
+  }
+  g.globalAlpha=1;
+  const s=hasSel?byId.get(sel):null;
+  if(s&&now<pulseUntil){
+    for(let k=0;k<3;k++){
+      const ph=((now/1100)+k/3)%1;
+      g.strokeStyle="rgba(68,217,255,"+(1-ph)*.9+")";g.lineWidth=2/view.s;
+      g.beginPath();g.arc(s.x,s.y,s.r+4+ph*70/view.s*1.4,0,6.283);g.stroke();
+    }
+  }
+  if(s){g.strokeStyle="#44d9ff";g.lineWidth=2/view.s;g.beginPath();g.arc(s.x,s.y,s.r+3,0,6.283);g.stroke()}
+  g.restore();
+}
+
+/* ---- Auswahl, Pfad, Inspektor ---- */
+function select(id){
+  sel=id;pathSet=new Set();
+  let cur=byId.get(id);
+  while(cur){pathSet.add(cur.id);cur=cur.parent===null?null:byId.get(cur.parent)}
+  const el=document.getElementById("insp");el.textContent="";
+  const n=byId.get(id);
+  const s=document.createElement("strong");s.textContent=n.name;
+  const code=document.createElement("code");code.textContent=n.id?("/"+n.id):"/";
+  const info=document.createElement("div");
+  info.textContent=n.type+(n.dir?" · "+n.kids+" items":" · "+fmt(n.size));
+  el.append(s,code,info);
+}
+function fmt(b){return b<1024?b+" B":b<1048576?(b/1024).toFixed(1)+" KB":b<1073741824?(b/1048576).toFixed(1)+" MB":(b/1073741824).toFixed(2)+" GB"}
+
+/* ---- Zoom-Flug zum Fundort ---- */
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function flyTo(id){
+  let key=id;
+  while(!byId.has(key)&&key!=="")key=key.includes("/")?key.slice(0,key.lastIndexOf("/")):"";
+  const n=byId.get(key);if(!n)return;
+  select(key);alpha=Math.min(alpha,.05);
+  const c=centerPt(),from={x:(c.x-view.x)/view.s,y:(c.y-view.y)/view.s,s:view.s};
+  const target=Math.min(4.5,Math.max(2.4,view.s*2.5));
+  anim={t0:performance.now(),dur:reduce?1:2200,from,n,to:target};
+}
+function runAnim(now){
+  if(!anim)return;
+  let p=(now-anim.t0)/anim.dur;
+  if(p>=1){p=1}
+  const e=ease(p),c=centerPt(),n=anim.n;
+  const cx=anim.from.x+(n.x-anim.from.x)*e,cy=anim.from.y+(n.y-anim.from.y)*e;
+  const lin=Math.log(anim.from.s)+(Math.log(anim.to)-Math.log(anim.from.s))*e;
+  const dip=1-.45*Math.sin(Math.PI*p);
+  view.s=Math.exp(lin)*dip;
+  view.x=c.x-cx*view.s;view.y=c.y-cy*view.s;
+  if(p===1){anim=null;pulseUntil=now+4500}
+}
+
+/* ---- Maus ---- */
+let drag=null,moved=0;
+gc.addEventListener("pointerdown",e=>{drag={x:e.clientX-view.x,y:e.clientY-view.y};moved=0;anim=null;gc.style.cursor="grabbing"});
+addEventListener("pointermove",e=>{if(drag){moved++;view.x=e.clientX-drag.x;view.y=e.clientY-drag.y}});
+addEventListener("pointerup",()=>{drag=null;gc.style.cursor="grab"});
+gc.addEventListener("wheel",e=>{
+  e.preventDefault();anim=null;
+  const k=Math.exp(-e.deltaY*.001),nx=(e.clientX-view.x)/view.s,ny=(e.clientY-view.y)/view.s;
+  view.s=Math.min(8,Math.max(.1,view.s*k));view.x=e.clientX-nx*view.s;view.y=e.clientY-ny*view.s;
+},{passive:false});
+gc.addEventListener("click",e=>{
+  if(moved>4)return;
+  const x=(e.clientX-view.x)/view.s,y=(e.clientY-view.y)/view.s;
+  let best=null,bd=1e9;
+  for(const n of nodes){if(!visible[n.type])continue;const d=Math.hypot(n.x-x,n.y-y);if(d<Math.max(n.r+5,10/view.s)&&d<bd){bd=d;best=n}}
+  if(best){select(best.id);pulseUntil=0}else{sel=null;pathSet=new Set();document.getElementById("insp").textContent="Click a node to highlight its path and contents."}
+});
+
+/* ============ STATUS-RING ============ */
+let state="idle",mode="ring";
+const rc=document.getElementById("ring"),r=rc.getContext("2d");
+const COLORS={idle:"#44d9ff",listening:"#3be8a9",thinking:"#ffb23e",speaking:"#a58bff"};
+function drawRing(t){
+  const S=500,c=S/2;r.clearRect(0,0,S,S);
+  const col=COLORS[state],speed={idle:.3,listening:.6,thinking:2.2,speaking:1}[state];
+  const amp=state==="speaking"?(.5+.5*Math.sin(t/90)*Math.sin(t/230)):0;
+  r.lineCap="round";
+  if(mode==="ring"){
+    for(let i=0;i<120;i++){
+      const a=i/120*6.283,len=i%5===0?16:8,R=212;
+      r.strokeStyle=col;r.globalAlpha=i%5===0?.9:.45;r.lineWidth=2;
+      r.beginPath();r.moveTo(c+Math.cos(a)*R,c+Math.sin(a)*R);r.lineTo(c+Math.cos(a)*(R-len),c+Math.sin(a)*(R-len));r.stroke();
+    }
+    r.globalAlpha=1;
+    const arc=(R,w,from,len,color)=>{r.strokeStyle=color;r.lineWidth=w;r.beginPath();r.arc(c,c,R,from,from+len);r.stroke()};
+    arc(180,7,t/1000*speed,2.2,col);arc(165,4,-t/1400*speed,1.4,"#ffb23e");arc(150,2,t/700*speed,3.6,col);
+    r.strokeStyle="rgba(68,217,255,.25)";r.lineWidth=1;r.setLineDash([2,6]);
+    r.beginPath();r.arc(c,c,128,0,6.283);r.stroke();r.setLineDash([]);
+    const rad=95+amp*14+(state==="listening"?4*Math.sin(t/200):0);
+    const gr=r.createRadialGradient(c,c,10,c,c,rad);gr.addColorStop(0,col+"55");gr.addColorStop(1,col+"08");
+    r.fillStyle=gr;r.beginPath();r.arc(c,c,rad,0,6.283);r.fill();
+    r.strokeStyle=col;r.lineWidth=2;r.beginPath();r.arc(c,c,rad,0,6.283);r.stroke();
+    r.fillStyle="#e8f6ff";r.font="600 26px 'Segoe UI',sans-serif";r.textAlign="center";r.textBaseline="middle";
+    r.fillText("J.A.R.V.I.S.",c,c);
+  }else if(mode==="cube"){
+    const a=t/1500*speed,b=t/1100*speed,s=90+amp*20,V=[];
+    for(const x of[-1,1])for(const y of[-1,1])for(const z of[-1,1]){
+      const Y=y*Math.cos(a)-z*Math.sin(a),Z=y*Math.sin(a)+z*Math.cos(a);
+      V.push([c+(x*Math.cos(b)+Z*Math.sin(b))*s,c+Y*s,-x*Math.sin(b)+Z*Math.cos(b)]);
+    }
+    r.strokeStyle=col;r.lineWidth=2.5;
+    for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){const d=i^j;if(d===1||d===2||d===4){r.globalAlpha=.5+.4*((V[i][2]+V[j][2])/4+.5);r.beginPath();r.moveTo(V[i][0],V[i][1]);r.lineTo(V[j][0],V[j][1]);r.stroke()}}
+    r.globalAlpha=1;
+  }else{
+    r.strokeStyle=col;r.lineWidth=3;
+    for(let k=0;k<3;k++){
+      r.globalAlpha=1-k*.3;r.beginPath();
+      for(let x=40;x<=460;x+=4){
+        const e=Math.sin((x-40)/420*Math.PI),y=c+Math.sin(x/18+t/200*speed+k)*(10+amp*60+(state==="idle"?4:20))*e;
+        x===40?r.moveTo(x,y):r.lineTo(x,y);
+      }
+      r.stroke();
+    }
+    r.globalAlpha=1;
+  }
+}
+document.querySelectorAll(".modes button").forEach(b=>b.addEventListener("click",()=>{
+  mode=b.dataset.mode;document.querySelectorAll(".modes button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+}));
+
+/* ============ SCHLEIFE ============ */
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function loop(now){step();runAnim(now);drawGraph(now);drawRing(now);requestAnimationFrame(loop)}
+
+/* ============ DATEN LADEN ============ */
+function demoData(){
+  const nodes=[];
+  const add=(id,dir,ext="")=>nodes.push({id,name:id.split("/").pop(),dir,ext,parent:id.includes("/")?id.slice(0,id.lastIndexOf("/")):"",size:Math.floor(Math.random()*5e6)});
+  ["Documents","Images","Projects","Downloads","Music"].forEach(d=>add(d,true));
+  ["invoice-2026.pdf","resume.docx","notes.txt"].forEach(f=>add("Documents/"+f,false,f.split(".").pop()));
+  add("Documents/Taxes",true);for(let i=1;i<=8;i++)add("Documents/Taxes/receipt-"+i+".pdf",false,"pdf");
+  for(let i=1;i<=25;i++)add("Images/photo-"+i+".jpg",false,"jpg");
+  add("Projects/jarvis",true);["server.py","index.html","notes.md"].forEach(f=>add("Projects/jarvis/"+f,false,f.split(".").pop()));
+  for(let i=1;i<=12;i++)add("Downloads/file-"+i+".zip",false,"zip");
+  for(let i=1;i<=10;i++)add("Music/song-"+i+".mp3",false,"mp3");
+  return {root:"Demo PC",nodes,total:nodes.length};
+}
+async function api(path,opt={}){
+  const res=await fetch(path,{...opt,headers:{"X-Jarvis-Token":TOKEN,"Content-Type":"application/json"}});
+  if(!res.ok)throw new Error(res.status);
+  return res.json();
+}
+async function loadGraph(keep,rescan){
+  try{
+    const data=DEMO?demoData():await api("/api/graph"+(rescan?"?rescan=1":""));
+    buildGraph(data,keep);
+  }catch(e){
+    show("Can’t reach the Jarvis server. Start it with “python server.py” and open the address it prints.");
+  }
+}
+
+/* ============ CHAT ============ */
+const bubble = document.getElementById("bubble");
+const input = document.getElementById("input");
+const srcEl = document.getElementById("source");
+const micBtn = document.getElementById("micBtn") || document.getElementById("mic");
+
+let speakOn = true;
+let currentAudio = null;
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecording = false;
+
+function setState(nextState) {
+  if (typeof state !== "undefined") state = nextState;
+  window.dispatchEvent(new CustomEvent("jarvis:state", { detail: { state: nextState } }));
+}
+
+function stopSpeaking() {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.currentTime = 0;
+    currentAudio = null;
+  }
+  setState("idle");
+}
+
+function show(text, src) {
+  bubble.textContent = "";
+  const p = document.createElement("div");
+  p.textContent = text;
+  bubble.appendChild(p);
+  if (src) {
+    const s = document.createElement("small");
+    s.textContent = "via " + src;
+    bubble.appendChild(s);
+  }
+  srcEl.textContent = src ? "via " + src : "";
+}
+
+function demoCommand(text) {
+  const m = text.match(/(?:find|search for|search|look for|show me|where is|locate)\s+(?:my |the )?(?:file |folder )?(.+?)[.!?]*$/i);
+  if (!m) return { reply: "Demo mode only understands searches, e.g. “Find invoice”." };
+  const q = m[1].toLowerCase();
+  const hit = nodes
+    .filter(n => n.name.toLowerCase().includes(q))
+    .sort((a, b) => a.id.split("/").length - b.id.split("/").length)[0];
+  return hit
+    ? { reply: "Found it: /" + hit.id, source: "demo", action: { type: "focus", id: hit.id } }
+    : { reply: "I can’t find anything for “" + m[1] + "”." };
+}
+
+async function speak(text) {
+  stopSpeaking();
+  if (!speakOn || !text) {
+    setState("idle");
+    return;
+  }
+  try {
+    setState("speaking");
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Jarvis-Token": TOKEN
+      },
+      body: JSON.stringify({ text })
+    });
+    if (!res.ok) {
+      console.warn("TTS HTTP error:", res.status);
+      setState("idle");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    currentAudio = audio;
+    audio.onended = audio.onerror = () => {
+      URL.revokeObjectURL(url);
+      if (currentAudio === audio) currentAudio = null;
+      setState("idle");
+    };
+    await audio.play();
+  } catch (e) {
+    console.warn("TTS playback failed:", e);
+    setState("idle");
+  }
+}
+
+async function ask(text) {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+
+  show(clean);
+  setState("thinking");
+
+  let d;
+  try {
+    if (typeof DEMO !== "undefined" && DEMO) {
+      await new Promise(r => setTimeout(r, 700));
+      d = demoCommand(clean);
+    } else {
+      d = await api("/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ message: clean })
+      });
+    }
+  } catch (e) {
+    show("Can’t reach the Jarvis server.");
+    setState("idle");
+    return;
+  }
+
+  const reply = d.reply || "";
+  show(reply, d.source);
+  window.dispatchEvent(new CustomEvent("jarvis:reply", { detail: d }));
+
+  if (d.refresh && typeof loadGraph === "function") await loadGraph(true);
+  if (d.action && d.action.type === "focus" && typeof flyTo === "function") flyTo(d.action.id);
+
+  if (speakOn && reply) {
+    await speak(reply);
+  } else {
+    setState("idle");
+  }
+}
+
+async function startRecording() {
+  if (isRecording) return;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  audioChunks = [];
+  const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+  mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) audioChunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    isRecording = false;
+    if (micBtn) micBtn.classList.remove("listening", "rec");
+    setState("thinking");
+
+    const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+    try {
+      const res = await fetch("/api/stt", {
+        method: "POST",
+        headers: {
+          "Content-Type": blob.type || "audio/webm",
+          "X-Jarvis-Token": TOKEN
+        },
+        body: blob
+      });
+      const data = await res.json();
+      if (data.text) {
+        await ask(data.text);
+      } else {
+        setState("idle");
+      }
+    } catch (e) {
+      console.warn("STT failed:", e);
+      setState("idle");
+    }
+  };
+
+  mediaRecorder.start();
+  isRecording = true;
+  if (micBtn) micBtn.classList.add("listening", "rec");
+  setState("listening");
+}
+
+function stopRecording() {
+  if (isRecording && mediaRecorder && mediaRecorder.state !== "inactive") {
+    mediaRecorder.stop();
+  }
+}
+
+async function toggleMic() {
+  if (isRecording) stopRecording();
+  else await startRecording();
+}
+
+document.getElementById("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = input.value.trim();
+  if (!v) return;
+  input.value = "";
+  ask(v);
+});
+
+if (micBtn) {
+  micBtn.addEventListener("click", () => {
+    toggleMic();
+  });
+}
+
+const tglSpeakBtn = document.getElementById("tglSpeak");
+if (tglSpeakBtn) {
+  tglSpeakBtn.addEventListener("click", () => {
+    window.Jarvis.setSpeak(!speakOn);
+  });
+}
+
+window.Jarvis = {
+  ask,
+  speak,
+  stopSpeaking,
+  startRecording,
+  stopRecording,
+  toggleMic,
+  setSpeak(enabled) {
+    speakOn = Boolean(enabled);
+    if (tglSpeakBtn) {
+      tglSpeakBtn.setAttribute("aria-pressed", String(speakOn));
+      const span = tglSpeakBtn.querySelector("span");
+      if (span) span.textContent = speakOn ? "on" : "off";
+    }
+    if (!speakOn) stopSpeaking();
+  },
+  focus(id) {
+    if (typeof flyTo === "function") flyTo(id);
+  }
+};
+
+window.addEventListener("jarvis:command", e => {
+  const detail = e.detail || {};
+  if (detail.type === "ask" && detail.text) ask(detail.text);
+  else if (detail.type === "speak" && detail.text) speak(detail.text);
+  else if (detail.type === "stop") stopSpeaking();
+  else if (detail.type === "mic:start") startRecording();
+  else if (detail.type === "mic:stop") stopRecording();
+  else if (detail.type === "mic:toggle") toggleMic();
+  else if (detail.type === "speak:toggle") window.Jarvis.setSpeak(!speakOn);
+});
+
+window.addEventListener("message", event => {
+  const data = event.data;
+  if (!data || typeof data !== "object" || data.source !== "jarvis-controller") return;
+  if (data.action === "ask" && data.text) ask(data.text);
+  else if (data.action === "speak" && data.text) speak(data.text);
+  else if (data.action === "stop") stopSpeaking();
+  else if (data.action === "mic:start") startRecording();
+  else if (data.action === "mic:stop") stopRecording();
+  else if (data.action === "mic:toggle") toggleMic();
+  else if (data.action === "setSpeak") window.Jarvis.setSpeak(data.enabled);
+});
+
+/* Von außen steuerbar */
+window.jarvis = {
+  setState,
+  say(t, src) {
+    show(t, src);
+    return speak(t);
+  },
+  flyTo: typeof flyTo === "function" ? flyTo : () => {}
+};
+
+/* Start */
+addEventListener("resize",resize);
+document.getElementById("fit").addEventListener("click",()=>{anim=null;fit()});
+document.getElementById("rescan").addEventListener("click",()=>loadGraph(true,true));
+document.getElementById("pause").addEventListener("click",e=>{paused=!paused;e.currentTarget.setAttribute("aria-pressed",paused)});
+resize();fit();loadGraph(false);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
